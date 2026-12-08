@@ -9,6 +9,7 @@ import { normalizeQuestions, saveQuiz } from './quizzes.js';
 import { normalizeMap, saveMap, updateMap, getMap, MAX_NODES } from './maps.js';
 import { ensureLocalFile } from '../sync.js';
 import * as gemini from '../gemini.js';
+import { notify } from '../notify.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -136,6 +137,9 @@ function baseErrorMessage(err) {
     if (err.status === 401 || err.status === 403) return { status: 502, message: 'Accesso a Gemini negato: controlla la chiave GEMINI_API_KEY.' };
     if (err.status === 422) return { status: 422, message: 'L\'AI non può rispondere a questa richiesta.' };
     if (err.status === 413) return { status: 422, message: 'Risposta troppo lunga: riduci il numero di domande.' };
+    if (err.status === 503 && /high demand|overloaded|unavailable/i.test(err.message)) {
+      return { status: 503, message: 'L\'AI gratuita di Google è sovraccarica in questo momento: riprova tra qualche minuto.' };
+    }
     if (err.status === 400) return { status: 400, message: 'Richiesta non accettata dall\'AI (forse il file allegato non è supportato).' };
     return { status: 502, message: 'Il servizio AI non risponde in questo momento, riprova tra poco.' };
   }
@@ -144,7 +148,9 @@ function baseErrorMessage(err) {
   if (err instanceof Anthropic.BadRequestError) return { status: 400, message: 'Richiesta non accettata dall\'AI (forse il file allegato non è supportato).' };
   if (err instanceof Anthropic.APIError) return { status: 502, message: 'Errore temporaneo del servizio AI.' };
   if (err?.name === 'TypeError' && /fetch/i.test(err.message)) return { status: 502, message: 'Il server non riesce a contattare il servizio AI.' };
-  return { status: 500, message: 'Errore imprevisto dell\'assistente AI.' };
+  // codice breve dell'errore, visibile a tutti: aiuta a capire il problema senza mostrare dettagli interni
+  const code = err?.code || err?.name || 'sconosciuto';
+  return { status: 500, message: `Errore imprevisto dell'assistente AI (codice: ${String(code).slice(0, 40)}).` };
 }
 
 /** Prova dell'AI per il proprietario: risponde con il modello usato o con l'errore esatto. */
@@ -343,6 +349,7 @@ ${instructions ? `Indicazioni aggiuntive dello studente: ${instructions}` : ''}`
       questions: normalizeQuestions(data.questions),
     };
     const id = saveQuiz(quiz, req.user.id);
+    notify([req.user.id], { kind: 'quiz', title: `🧠 Il tuo quiz è pronto: ${quiz.title}`, body: `${quiz.questions.length} domande preparate dall'AI`, url: `#/quiz/${id}` });
     res.status(201).json({ id, quiz: { ...quiz, id } });
   } catch (err) {
     const { status, message } = err instanceof SyntaxError || /Domanda \d+|almeno una domanda/.test(err?.message || '')
@@ -450,6 +457,7 @@ ${instructions ? `Indicazioni dello studente: ${instructions}` : ''}`;
     const data = await askJson([...material, { type: 'text', text: request }], { geminiSchema: GEMINI_MAP_SCHEMA, schema: MAP_SCHEMA, userId: req.user.id, kind: 'map' });
     const map = normalizeMap(data);
     const mapId = saveMap({ userId: req.user.id, noteId: note.id, map });
+    notify([req.user.id], { kind: 'map', title: `🗺️ La tua mappa è pronta: ${map.title}`, body: `Mappa per l'interrogazione su "${note.title}"`, url: `#/mappa/${mapId}` });
     res.status(201).json({ id: mapId, map: { ...map, id: mapId, note_id: note.id } });
   } catch (err) {
     mapError(err, req.user, res, 'map');

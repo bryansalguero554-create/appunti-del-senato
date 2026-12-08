@@ -13,6 +13,8 @@ import quizRoutes from './routes/quizzes.js';
 import aiRoutes from './routes/ai.js';
 import mapRoutes from './routes/maps.js';
 import adminRoutes from './routes/admin.js';
+import notificationRoutes from './routes/notifications.js';
+import { unreadCount } from './notify.js';
 import { adminDrive, driveCallback } from './routes/drive.js';
 import { startAutoSync } from './sync.js';
 import { seedDefaultSubjects } from './seed.js';
@@ -71,13 +73,14 @@ app.post('/api/presence', (req, res) => {
   }
   // se la sessione è stata revocata dal proprietario, il client lo scopre qui
   const hadCookie = Boolean(parseCookies(req.headers.cookie).sid);
-  res.json({ ok: true, loggedIn: Boolean(req.user), sessionLost: hadCookie && !req.user });
+  res.json({ ok: true, loggedIn: Boolean(req.user), sessionLost: hadCookie && !req.user, unread: req.user ? unreadCount(req.user.id) : 0 });
 });
 
 app.use('/api/auth', authRoutes);
 app.use('/api/quizzes', quizRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api/maps', mapRoutes);
+app.use('/api/notifications', notificationRoutes);
 app.use('/api/admin/drive', adminDrive);
 app.use('/api/admin', adminRoutes);
 app.use('/api/drive', driveCallback);

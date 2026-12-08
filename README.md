@@ -17,6 +17,7 @@ Design minimalista in stile Apple, con tema chiaro/scuro automatico e animazioni
 | **Visualizzatore** | PDF, HTML (isolato in sandbox), Word, Excel/ODS, Markdown, testo/codice, CSV, immagini, audio e video direttamente nel browser; gli altri formati si scaricano. |
 | **Google Drive** | È il cloud principale del sito: materie e argomenti sono le cartelle del tuo Drive, sempre sincronizzate nei due sensi, e anche il database viene salvato lì. |
 | **Assistente AI** | Chat che conosce la materia e l'argomento aperti e legge l'appunto che stai guardando (PDF, immagini, Word, PowerPoint, HTML, testo). Usa **Google Gemini** con chiave gratuita (in alternativa Claude). Se non è configurata, l'AI resta nascosta. |
+| **🔔 Notifiche** | Campanella in alto con i **nuovi appunti** caricati dagli altri (anche quelli aggiunti nel Drive) e i **quiz e le mappe** che l'AI ha preparato per te. Con un tocco si attivano anche le **notifiche push** sul telefono o sul computer (su iPhone/iPad serve aprire il sito dalla schermata Home). |
 | **Quiz** | Quiz a scelta multipla creati a mano o **generati dall'AI** dagli appunti; correzione sul server, spiegazioni e classifica. |
 | **👑 Area riservata** | Solo per il proprietario: statistiche, **chi è online adesso** e su quale pagina, gestione **sessioni**, utenti (ruoli, sospensione, reset password), contenuti, Google Drive e impostazioni. |
 | **Pagina 404** | Pagina personalizzata con "404" in rilievo 3D e un foglio di appunti che vola. |

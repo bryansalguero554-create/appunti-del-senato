@@ -7,6 +7,7 @@ import { db, transaction } from '../db.js';
 import { config } from '../config.js';
 import { requireAuth, requireRole, canManage } from '../auth.js';
 import { extOf, mimeFor, servingPolicy, contentDisposition } from '../files.js';
+import { notifyNewNotes } from '../notify.js';
 import { pushSubject, pushTopic, pushNotes, pushRename, pushTrash, ensureLocalFile } from '../sync.js';
 
 const router = Router();
@@ -201,6 +202,7 @@ router.post('/topics/:id/notes', (req, res) => {
         mimeFor(ext), ext, file.size).lastInsertRowid);
     }));
     pushNotes(ids);
+    notifyNewNotes({ noteIds: ids, uploaderId: req.user.id });
     res.status(201).json({ ids });
   });
 });
