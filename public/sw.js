@@ -28,6 +28,35 @@ async function fromNetwork(request, cache) {
   return res;
 }
 
+// ---------- Notifiche push ----------
+self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch { data = { title: event.data?.text() }; }
+  const title = data.title || 'Appunti del Senato';
+  event.waitUntil(self.registration.showNotification(title, {
+    body: data.body || '',
+    icon: '/icons/icon-192.png',
+    badge: '/icons/monochrome-512.png',
+    tag: data.tag,
+    data: { url: typeof data.url === 'string' && data.url.startsWith('#/') ? data.url : '#/' },
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const hash = event.notification.data?.url || '#/';
+  event.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const win = wins.find((w) => new URL(w.url).origin === self.location.origin);
+    if (win) {
+      await win.focus().catch(() => {});
+      win.postMessage({ type: 'open-url', url: hash });
+      return;
+    }
+    await self.clients.openWindow(`/${hash}`);
+  })());
+});
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);

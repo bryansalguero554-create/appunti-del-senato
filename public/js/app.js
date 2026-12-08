@@ -12,6 +12,7 @@ import { initAi } from './ai.js';
 import { renderNotFound } from './pages/notfound.js';
 import { initFx, pageEnter } from './fx.js';
 import { initInstall, maybeShowInstallBanner } from './install.js';
+import { initNotifications, updateUnread, syncPushSubscription, forgetDevicePush, resetNotifications } from './notifications.js';
 
 const routes = [
   [/^\/?$/, renderHome, 'home'],
@@ -99,6 +100,7 @@ async function loadMe() {
 
 function onAuthenticated(user) {
   state.user = user;
+  syncPushSubscription();
   loadMe().finally(() => {
     if (location.hash === '' || location.hash === '#/' || /accedi|registrati/.test(location.hash)) {
       location.hash = '#/';
@@ -128,8 +130,10 @@ async function sendPresence() {
       method: 'POST',
       body: { visitorId, path: location.hash || '#/', title: document.querySelector('#app h1')?.textContent || document.title },
     });
+    if (state.user) updateUnread(res.unread);
     if (res.sessionLost && state.user) {
       state.user = null;
+      resetNotifications();
       toast('La tua sessione è stata chiusa.', 'error');
       router();
     }
@@ -181,6 +185,8 @@ document.addEventListener('click', (e) => {
 // ---------- Varie ----------
 $('#menu-toggle').addEventListener('click', () => $('#nav').classList.toggle('open'));
 $('#logout-btn').addEventListener('click', async () => {
+  await forgetDevicePush();
+  resetNotifications();
   try {
     await api('/auth/logout', { method: 'POST' });
   } catch { /* già disconnesso */ }
@@ -257,6 +263,8 @@ async function loadMeWithRetry() {
   initAi();
   initFx($('#app'));
   initInstall();
+  initNotifications();
+  if (state.user) syncPushSubscription();
   // la schermata di caricamento resta circa 3 secondi dall'apertura; se la prima pagina non è ancora
   // pronta (server che si riaccende e niente di salvato sul dispositivo) resta finché lo è
   const minShow = new Promise((r) => { setTimeout(r, Math.max(0, SPLASH_MS - performance.now())); });

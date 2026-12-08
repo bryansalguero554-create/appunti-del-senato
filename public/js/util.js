@@ -85,7 +85,7 @@ export async function api(path, opts = {}) {
   const method = opts.method || 'GET';
   if (method !== 'GET' || !CACHEABLE.test(path)) {
     const data = await request(path, opts);
-    if (method !== 'GET' && !/^\/(presence|ai\/)/.test(path)) clearApiCache();
+    if (method !== 'GET' && !/^\/(presence|ai\/|notifications)/.test(path)) clearApiCache();
     return data;
   }
   const hit = cacheStore().entries[path];

@@ -9,6 +9,7 @@ import { normalizeQuestions, saveQuiz } from './quizzes.js';
 import { normalizeMap, saveMap, updateMap, getMap, MAX_NODES } from './maps.js';
 import { ensureLocalFile } from '../sync.js';
 import * as gemini from '../gemini.js';
+import { notify } from '../notify.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -348,6 +349,7 @@ ${instructions ? `Indicazioni aggiuntive dello studente: ${instructions}` : ''}`
       questions: normalizeQuestions(data.questions),
     };
     const id = saveQuiz(quiz, req.user.id);
+    notify([req.user.id], { kind: 'quiz', title: `🧠 Il tuo quiz è pronto: ${quiz.title}`, body: `${quiz.questions.length} domande preparate dall'AI`, url: `#/quiz/${id}` });
     res.status(201).json({ id, quiz: { ...quiz, id } });
   } catch (err) {
     const { status, message } = err instanceof SyntaxError || /Domanda \d+|almeno una domanda/.test(err?.message || '')
@@ -455,6 +457,7 @@ ${instructions ? `Indicazioni dello studente: ${instructions}` : ''}`;
     const data = await askJson([...material, { type: 'text', text: request }], { geminiSchema: GEMINI_MAP_SCHEMA, schema: MAP_SCHEMA, userId: req.user.id, kind: 'map' });
     const map = normalizeMap(data);
     const mapId = saveMap({ userId: req.user.id, noteId: note.id, map });
+    notify([req.user.id], { kind: 'map', title: `🗺️ La tua mappa è pronta: ${map.title}`, body: `Mappa per l'interrogazione su "${note.title}"`, url: `#/mappa/${mapId}` });
     res.status(201).json({ id: mapId, map: { ...map, id: mapId, note_id: note.id } });
   } catch (err) {
     mapError(err, req.user, res, 'map');

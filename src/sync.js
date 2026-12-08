@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { db, getSetting, setSetting, transaction } from './db.js';
+import { notifyNewNotes } from './notify.js';
 import { config } from './config.js';
 import { extOf, mimeFor } from './files.js';
 import * as drive from './drive.js';
@@ -74,10 +75,11 @@ async function importFile(file, topicId, stats, existing) {
     removeFile(existing.stored_name);
     stats.updated += 1;
   } else {
-    db.prepare(`INSERT INTO notes (topic_id, user_id, title, stored_name, original_name, mime, ext, size, drive_id, drive_modified)
+    const info = db.prepare(`INSERT INTO notes (topic_id, user_id, title, stored_name, original_name, mime, ext, size, drive_id, drive_modified)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(topicId, ownerId(), title, stored, original, mimeFor(ext), ext, size, file.id, file.modifiedTime);
     stats.notes += 1;
+    (stats.newNotes ||= []).push({ id: Number(info.lastInsertRowid), topicId });
   }
 }
 
@@ -187,6 +189,16 @@ async function uploadNote(noteId) {
   return true;
 }
 
+// Gli appunti aggiunti nel Drive vengono annunciati come quelli caricati sul sito (uno per argomento).
+// Un'importazione molto grande (es. il primo collegamento del Drive) non manda notifiche.
+const MAX_ANNOUNCED_DRIVE_NOTES = 30;
+function announceDriveNotes(added) {
+  if (!added.length || added.length > MAX_ANNOUNCED_DRIVE_NOTES) return;
+  const byTopic = new Map();
+  for (const n of added) byTopic.set(n.topicId, [...(byTopic.get(n.topicId) || []), n.id]);
+  for (const noteIds of byTopic.values()) notifyNewNotes({ noteIds, uploaderId: ownerId() });
+}
+
 let syncing = false;
 export const isSyncing = () => syncing;
 
@@ -199,6 +211,8 @@ export function syncNow() {
     try {
       await pullFromDrive(stats);
       applySubjectDefaults();
+      announceDriveNotes(stats.newNotes || []);
+      delete stats.newNotes;
       await pushToDrive(stats);
       setSetting('drive_last_sync', new Date().toISOString());
       setSetting('drive_last_result', JSON.stringify({ ...stats, ms: Date.now() - startedAt }));

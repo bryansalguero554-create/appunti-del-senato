@@ -116,6 +116,48 @@ test('caricamento appunti in più formati e politiche di visualizzazione', async
   assert.equal(search.data.notes.length, 1);
 });
 
+test('notifiche: nuovi appunti avvisano gli altri, non chi li carica', async () => {
+  // Alice ha appena caricato 3 file: il proprietario riceve una sola notifica che li raggruppa
+  let r = await owner.get('/api/notifications');
+  assert.equal(r.status, 200);
+  assert.equal(r.data.unread, 1);
+  assert.match(r.data.notifications[0].title, /3 nuovi appunti/);
+  assert.match(r.data.notifications[0].body, /Alice ha caricato/);
+  assert.equal(r.data.notifications[0].url, `#/argomento/${topicId}`);
+  assert.equal((await alice.get('/api/notifications')).data.unread, 0);
+
+  // un solo file: la notifica porta direttamente all'appunto
+  const form = new FormData();
+  form.append('files', new Blob(['testo'], { type: 'text/plain' }), 'appunto singolo.txt');
+  const up = await owner.post(`/api/topics/${topicId}/notes`, undefined, { form });
+  r = await alice.get('/api/notifications');
+  assert.equal(r.data.unread, 1);
+  assert.match(r.data.notifications[0].title, /Nuovo appunto: appunto singolo/);
+  assert.equal(r.data.notifications[0].url, `#/appunto/${up.data.ids[0]}`);
+  // il numero da leggere arriva anche con il "ping" di presenza
+  r = await alice.post('/api/presence', { visitorId: 'abc', path: '#/' });
+  assert.equal(r.data.unread, 1);
+
+  // il file di prova viene tolto, così i conteggi dei test successivi restano invariati
+  assert.equal((await owner.req('DELETE', `/api/notes/${up.data.ids[0]}`)).status, 200);
+  r = await alice.post('/api/notifications/read', {});
+  assert.equal(r.data.unread, 0);
+  assert.equal((await owner.post('/api/notifications/read', {})).data.unread, 0);
+
+  // iscrizione push del dispositivo: chiave pubblica, salvataggio e rimozione
+  r = await alice.get('/api/notifications/push');
+  assert.match(r.data.publicKey, /^[A-Za-z0-9_-]{80,}$/);
+  const subscription = { endpoint: 'https://push.example.test/abc', keys: { p256dh: 'BPk', auth: 'xyz' } };
+  assert.equal((await alice.post('/api/notifications/push', { subscription: { endpoint: 'http://non-sicuro' } })).status, 400);
+  assert.equal((await alice.post('/api/notifications/push', { subscription })).status, 200);
+  r = await alice.get(`/api/notifications/push?endpoint=${encodeURIComponent(subscription.endpoint)}`);
+  assert.equal(r.data.subscribed, true);
+  await alice.req('DELETE', '/api/notifications/push', { endpoint: subscription.endpoint });
+  r = await alice.get(`/api/notifications/push?endpoint=${encodeURIComponent(subscription.endpoint)}`);
+  assert.equal(r.data.subscribed, false);
+  assert.equal((await new Client().get('/api/notifications')).status, 401);
+});
+
 test('quiz: soluzioni nascoste e correzione lato server', async () => {
   // i quiz si generano con l'AI; la creazione manuale è riservata a proprietario e moderatori
   const denied = await alice.post('/api/quizzes', { title: 'x', topic_id: topicId, questions: [{ question: 'q', options: ['a', 'b'], correct_index: 0 }] });
