@@ -190,3 +190,59 @@ export async function ping() {
   const data = await res.json();
   return { model: workingModel, reply: textOf(data).trim().slice(0, 100) };
 }
+
+// ---------- Voce: sintesi vocale naturale di Gemini (dialogo a due voci) ----------
+const TTS_MODELS = ['gemini-2.5-flash-preview-tts', 'gemini-2.5-flash-tts', 'gemini-2.5-pro-preview-tts'];
+export const TTS_VOICES = { Sara: 'Aoede', Luca: 'Charon' };
+
+/** Intestazione WAV per audio PCM 16 bit mono. */
+function wav(pcm, rate) {
+  const h = Buffer.alloc(44);
+  h.write('RIFF', 0); h.writeUInt32LE(36 + pcm.length, 4); h.write('WAVE', 8);
+  h.write('fmt ', 12); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22);
+  h.writeUInt32LE(rate, 24); h.writeUInt32LE(rate * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34);
+  h.write('data', 36); h.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([h, pcm]);
+}
+
+/**
+ * Legge un dialogo con due voci naturali. lines: [{ speaker: 'Sara'|'Luca', text }].
+ * Restituisce un file WAV (Buffer).
+ */
+export async function speakDialogue(lines) {
+  const script = lines.map((l) => `${l.speaker}: ${l.text}`).join('\n');
+  const prompt = `Leggi in italiano questo dialogo tra due studenti che ripassano insieme, con tono naturale, vivace e amichevole, come in un podcast:\n\n${script}`;
+  let lastErr;
+  for (const model of TTS_MODELS) {
+    try {
+      const r = await call(`${config.geminiApiBase}/v1beta/models/${model}:generateContent`, {
+        method: 'POST',
+        headers: headers(),
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              multiSpeakerVoiceConfig: {
+                speakerVoiceConfigs: Object.entries(TTS_VOICES).map(([speaker, voiceName]) => ({ speaker, voiceConfig: { prebuiltVoiceConfig: { voiceName } } })),
+              },
+            },
+          },
+        }),
+        signal: AbortSignal.timeout(240_000),
+      });
+      await check(r);
+      const data = await r.json();
+      const part = (data.candidates?.[0]?.content?.parts || []).find((p) => p.inlineData?.data);
+      if (!part) throw new GeminiError(`nessun audio nella risposta (${data.candidates?.[0]?.finishReason || 'senza motivo'})`, 502);
+      const rate = Number(/rate=(\d+)/.exec(part.inlineData.mimeType || '')?.[1]) || 24000;
+      return wav(Buffer.from(part.inlineData.data, 'base64'), rate);
+    } catch (err) {
+      lastErr = err;
+      if (err?.name === 'TimeoutError') { lastErr = new GeminiError('la voce AI ci ha messo troppo', 504); continue; }
+      if (!(err instanceof GeminiError) || !retryable(err)) throw err;
+      console.warn(`[Gemini TTS] ${model} non disponibile (${err.status}): ${err.message.slice(0, 160)}`);
+    }
+  }
+  throw lastErr;
+}
