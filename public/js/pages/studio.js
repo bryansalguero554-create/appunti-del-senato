@@ -192,29 +192,13 @@ function renderInfographic(el, d, title) {
   </div>`;
 }
 
-// ---------- Audio (voce del dispositivo) ----------
-const FEMALE = /alice|federica|elsa|paola|emma|isabella|giulia|sara|chiara|francesca|female|donna|elisabetta|bianca|carla|silvia/i;
-const MALE = /luca|diego|cosimo|giorgio|giuseppe|marco|male|uomo|roberto|calogero|benigno|rocko|eddy|reed|grandpa/i;
-
-function italianVoices() {
-  const all = window.speechSynthesis?.getVoices() || [];
-  const it = all.filter((v) => /^it([-_]|$)/i.test(v.lang));
-  const pick = (re) => it.find((v) => re.test(v.name));
-  const a = pick(FEMALE) || it[0] || null;
-  const b = pick(MALE) || it.find((v) => v !== a) || a;
-  return { a, b, same: a === b, found: it.length > 0 };
-}
-
+// ---------- Audio (voce AI di Gemini, preparata insieme al contenuto) ----------
 const minutes = (d) => ((m) => (m === 1 ? 'circa 1 minuto' : `circa ${m} minuti`))(Math.max(1, Math.round(d.lines.reduce((n, l) => n + l.text.length, 0) / 900)));
 
 function renderAudio(el, d, _title, item) {
-  const synth = window.speechSynthesis || null;
   let i = 0;
   let playing = false;
   let rate = 1;
-  let voices = italianVoices();
-  // "ai": voce naturale generata da Gemini (file audio); "device": sintesi vocale del dispositivo
-  let mode = 'ai';
   let audio = null;
   let loading = false;
   // posizione di inizio di ogni battuta nel file, stimata dalla lunghezza del testo
@@ -228,25 +212,15 @@ function renderAudio(el, d, _title, item) {
       <div class="audio-info">
         <strong>Ripasso a due voci</strong>
         <span id="au-status">${d.lines.length} battute, ${minutes(d)}</span>
-        <div class="sv-bar" id="au-track"><span id="au-bar"></span></div>
+        <div class="sv-bar"><span id="au-bar"></span></div>
       </div>
       <button type="button" class="btn btn-sm" id="au-rate" aria-label="Velocità">1×</button>
     </div>
-    <div class="audio-voice" role="radiogroup" aria-label="Voce">
-      <button type="button" role="radio" data-mode="ai" aria-checked="true">Voce AI naturale</button>
-      ${synth ? '<button type="button" role="radio" data-mode="device" aria-checked="false">Voce del dispositivo</button>' : ''}
-    </div>
     <ol class="transcript" id="au-lines">${d.lines.map((l, n) => `<li data-i="${n}" class="${l.speaker === 'B' ? 'luca' : 'sara'}">
       <span class="who">${l.speaker === 'B' ? 'Luca' : 'Sara'}</span><span class="what">${esc(l.text)}</span></li>`).join('')}</ol>
-    <p class="muted small" id="au-hint"></p>
   </div>`;
   const $ = (s) => el.querySelector(s);
   const status = (t) => { $('#au-status').textContent = t || `${d.lines.length} battute, ${minutes(d)}`; };
-  const hint = () => {
-    $('#au-hint').textContent = mode === 'ai'
-      ? 'La voce AI viene preparata la prima volta che premi play (uno o due minuti), poi parte subito.'
-      : 'Voce del tuo dispositivo: su iPhone, iPad e Mac le voci italiane migliori si scaricano da Impostazioni › Accessibilità › Contenuto letto ad alta voce.';
-  };
   const mark = (progress) => {
     el.querySelectorAll('#au-lines li').forEach((li, n) => li.classList.toggle('now', playing && n === i));
     $('#au-bar').style.width = `${(progress ?? i / d.lines.length) * 100}%`;
@@ -256,8 +230,6 @@ function renderAudio(el, d, _title, item) {
     const now = el.querySelector('#au-lines li.now');
     if (now) now.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   };
-
-  // ---- voce AI ----
   const lineAt = (p) => { let n = 0; while (n + 1 < starts.length && starts[n + 1] <= p) n += 1; return n; };
   const attach = () => {
     audio = new Audio(`/api/studio/${item.id}/voice.wav`);
@@ -266,24 +238,23 @@ function renderAudio(el, d, _title, item) {
     audio.addEventListener('timeupdate', () => {
       if (!audio.duration) return;
       const p = audio.currentTime / audio.duration;
-      const n = lineAt(p);
-      if (n !== i) { i = n; }
+      i = lineAt(p);
       mark(p);
     });
     audio.addEventListener('ended', () => { playing = false; i = 0; mark(0); });
     audio.addEventListener('pause', () => { if (playing && !audio.ended) { playing = false; mark(audio.currentTime / (audio.duration || 1)); } });
     audio.addEventListener('play', () => { playing = true; mark(); });
   };
-  const playAi = async (from) => {
+  const play = async (from) => {
     if (!audio && !item.voice) {
-      loading = true; mark(); status('Preparo la voce AI… (uno o due minuti)');
+      // il file non c'è (es. il server è ripartito): si prepara adesso
+      loading = true; mark(); status('Preparo la voce… (uno o due minuti)');
       try {
         await api(`/studio/${item.id}/voice`, { method: 'POST' });
         item.voice = true;
       } catch (err) {
-        loading = false; status();
-        if (synth) { toast(`${err.message} Uso la voce del dispositivo.`, 'error'); setMode('device'); playDevice(from ?? 0); }
-        else toastError(err);
+        loading = false; mark(); status();
+        toastError(err);
         return;
       }
       loading = false; status();
@@ -299,70 +270,21 @@ function renderAudio(el, d, _title, item) {
     }
   };
 
-  // ---- voce del dispositivo ----
-  const speak = () => {
-    if (!playing) return;
-    if (i >= d.lines.length) { playing = false; i = 0; mark(); return; }
-    const line = d.lines[i];
-    const u = new SpeechSynthesisUtterance(line.text);
-    const v = line.speaker === 'B' ? voices.b : voices.a;
-    if (v) u.voice = v;
-    u.lang = v?.lang || 'it-IT';
-    u.rate = rate;
-    if (voices.same || !v) u.pitch = line.speaker === 'B' ? 0.85 : 1.15; // una sola voce: si cambia il tono
-    u.onend = () => { if (playing) { i += 1; speak(); } };
-    u.onerror = (e) => { if (e.error !== 'interrupted' && e.error !== 'canceled') { playing = false; mark(); toast('Lettura interrotta dal dispositivo.', 'error'); } };
-    mark();
-    synth.speak(u);
-  };
-  const playDevice = (from) => {
-    voices = italianVoices();
-    if (!voices.found) toast('Nessuna voce italiana sul dispositivo: uso quella predefinita.');
-    if (from != null) i = from;
-    playing = true;
-    synth.cancel();
-    speak();
-  };
-
-  const stop = () => {
-    playing = false;
-    if (audio) audio.pause();
-    synth?.cancel();
-    mark();
-  };
-  const setMode = (m) => {
-    if (m === mode) return;
-    stop();
-    mode = m;
-    el.querySelectorAll('.audio-voice [data-mode]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === m)));
-    hint();
-  };
-  const play = (from) => (mode === 'ai' ? playAi(from) : playDevice(from));
-
   $('#au-play').addEventListener('click', () => {
     if (loading) return;
-    if (playing) { stop(); return; }
-    play(mode === 'ai' ? null : i);
+    if (playing) { audio.pause(); return; }
+    play(null);
   });
   $('#au-rate').addEventListener('click', () => {
     rate = rate === 1 ? 1.25 : rate === 1.25 ? 1.5 : rate === 1.5 ? 0.85 : 1;
     $('#au-rate').textContent = `${rate}×`.replace('.', ',');
     if (audio) audio.playbackRate = rate;
-    if (playing && mode === 'device') { synth.cancel(); speak(); }
   });
   $('#au-lines').addEventListener('click', (e) => {
     const li = e.target.closest('li[data-i]');
-    if (!li || loading) return;
-    synth?.cancel();
-    play(Number(li.dataset.i));
+    if (li && !loading) play(Number(li.dataset.i));
   });
-  el.querySelector('.audio-voice').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-mode]');
-    if (b) setMode(b.dataset.mode);
-  });
-  if (synth) synth.onvoiceschanged = () => { voices = italianVoices(); };
-  window.addEventListener('route-change', () => { playing = false; audio?.pause(); synth?.cancel(); }, { once: true });
-  hint();
+  window.addEventListener('route-change', () => { playing = false; audio?.pause(); }, { once: true });
   mark();
 }
 

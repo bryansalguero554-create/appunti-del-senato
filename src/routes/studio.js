@@ -210,6 +210,15 @@ ${instructions ? `Indicazioni dello studente: ${instructions}` : ''}`;
       title = data.title || `${def.label}: ${note.title}`;
     }
     if (!db.prepare('SELECT 1 FROM studio_items WHERE id = ?').get(itemId)) return; // eliminato nel frattempo
+    if (kind === 'audio' && config.geminiApiKey) {
+      // la voce AI si prepara subito, così quando arriva la notifica l'audio parte al primo tocco
+      try {
+        await voiceFor(itemId, data);
+      } catch (err) {
+        console.warn('[Studio] voce AI rimandata al primo ascolto:', err?.message || err);
+      }
+    }
+    if (!db.prepare('SELECT 1 FROM studio_items WHERE id = ?').get(itemId)) { fs.rmSync(voiceFile(itemId), { force: true }); return; }
     setDone.run(String(title).slice(0, 150), JSON.stringify(data), itemId);
     scheduleBackup();
     const item = db.prepare('SELECT * FROM studio_items WHERE id = ?').get(itemId);
@@ -230,8 +239,18 @@ const VOICE_DIR = path.join(config.dataDir, 'studio-audio');
 function voiceFile(id) { return path.join(VOICE_DIR, `${Number(id)}.wav`); }
 const voiceJobs = new Map();
 
-async function makeVoice(row) {
-  const { lines } = JSON.parse(row.data);
+/** Prepara (una sola volta per contenuto, anche con richieste contemporanee) il file della voce AI. */
+function voiceFor(id, data) {
+  let job = voiceJobs.get(id);
+  if (!job) {
+    job = makeVoice(id, data).finally(() => voiceJobs.delete(id));
+    voiceJobs.set(id, job);
+  }
+  return job;
+}
+
+async function makeVoice(id, { lines }) {
+  const row = { id };
   const wav = await speakDialogue(lines.map((l) => ({ speaker: l.speaker === 'B' ? 'Luca' : 'Sara', text: l.text })));
   fs.mkdirSync(VOICE_DIR, { recursive: true });
   const tmp = `${voiceFile(row.id)}.${process.pid}.tmp`;
@@ -252,16 +271,13 @@ router.post('/:id/voice', async (req, res) => {
   if (!row) return res.status(404).json({ error: 'Audio non trovato.' });
   if (fs.existsSync(voiceFile(row.id))) return res.json({ ready: true });
   if (!config.geminiApiKey) return res.status(503).json({ error: 'La voce AI richiede la chiave di Google Gemini.' });
-  let job = voiceJobs.get(row.id);
-  if (!job) {
+  if (!voiceJobs.has(row.id)) {
     const blocked = aiUnavailableReason(req.user);
     if (blocked) return res.status(config503(blocked)).json({ error: blocked });
     db.prepare('INSERT INTO ai_requests (user_id, kind) VALUES (?, ?)').run(req.user.id, 'voice');
-    job = makeVoice(row).finally(() => voiceJobs.delete(row.id));
-    voiceJobs.set(row.id, job);
   }
   try {
-    await job;
+    await voiceFor(row.id, JSON.parse(row.data));
     res.json({ ready: true });
   } catch (err) {
     console.error('[Studio] voce AI non riuscita:', err?.message || err);
