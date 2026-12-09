@@ -87,7 +87,7 @@ export function dockAi(container) {
   updateContext();
   renderMessages();
   const box = $('#ai-messages');
-  box.scrollTop = box.scrollHeight;
+  box.scrollTop = history.length ? box.scrollHeight : 0;
 }
 
 /** Riporta l'assistente nel pannello laterale. */
@@ -141,6 +141,7 @@ function renderMessages() {
         <p class="muted small">${state.aiContext?.noteId ? 'Sto guardando l\'appunto che hai aperto: chiedimi qualsiasi cosa.' : 'Chiedimi di spiegarti un argomento, risolvere un esercizio o prepararti all\'interrogazione.'}</p>
       </div>
       <div class="ai-suggestions">${suggestions().map(([icon, text]) => `<button type="button" class="ai-chip" data-suggest="${esc(text)}"><span>${icon}</span>${esc(text)}</button>`).join('')}</div>`;
+    box.scrollTop = 0; // il saluto parte sempre dall'inizio, anche nella scheda Chat
     return;
   }
   const lastAssistant = history.map((m) => m.role).lastIndexOf('assistant');

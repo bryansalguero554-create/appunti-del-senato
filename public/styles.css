@@ -525,6 +525,7 @@ table.data select { width: auto; padding: 5px 10px; font-size: .85rem; }
 .ai-head-actions { display: flex; gap: 2px; }
 .ai-context { font-size: .78rem; color: var(--muted); margin-top: 2px; }
 .ai-messages { flex: 1; overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 10px; }
+.ai-messages > * { flex-shrink: 0; }
 .msg { max-width: 90%; padding: 10px 15px; border-radius: 20px; font-size: .93rem; animation: msg-in .45s var(--spring); transform-origin: bottom left; }
 .msg.user { align-self: flex-end; background: var(--primary); color: #fff; border-bottom-right-radius: 6px; white-space: pre-wrap; transform-origin: bottom right; }
 .msg.assistant { align-self: flex-start; background: var(--surface-2); border-bottom-left-radius: 6px; }
@@ -819,7 +820,7 @@ picture { display: contents; }
 #pane-chat { max-width: 780px; margin: 0 auto; }
 .ai-drawer.docked { position: relative; inset: auto; z-index: auto; width: 100%; height: min(72vh, 760px); min-height: 440px;
   transform: none; opacity: 1; pointer-events: auto; transition: none; background: var(--surface);
-  backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: var(--shadow); }
+  backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: var(--shadow); border-radius: 24px; overflow: hidden; }
 .ai-drawer.docked #ai-close { display: none; }
 body.ai-docked .ai-fab { display: none; }
 
