@@ -55,6 +55,10 @@ function suggestions() {
 const drawer = () => $('#ai-drawer');
 
 export function openAi(prefill) {
+  if (drawer().classList.contains('docked')) {
+    if (prefill) { $('#ai-input').value = prefill; send(); }
+    return;
+  }
   drawer().classList.add('open');
   drawer().setAttribute('aria-hidden', 'false');
   document.body.classList.add('ai-open');
@@ -66,6 +70,34 @@ export function openAi(prefill) {
   } else if (window.matchMedia('(pointer: fine)').matches) {
     $('#ai-input').focus();
   }
+}
+
+// ---------- Chat dentro la pagina (scheda "Chat" dell'appunto) ----------
+let dockHome = null;
+
+/** Sposta l'assistente dentro un riquadro della pagina invece del pannello laterale. */
+export function dockAi(container) {
+  const el = drawer();
+  if (!dockHome) dockHome = { parent: el.parentNode, next: el.nextSibling };
+  closeAi();
+  container.append(el);
+  el.classList.add('docked');
+  el.setAttribute('aria-hidden', 'false');
+  document.body.classList.add('ai-docked');
+  updateContext();
+  renderMessages();
+  const box = $('#ai-messages');
+  box.scrollTop = box.scrollHeight;
+}
+
+/** Riporta l'assistente nel pannello laterale. */
+export function undockAi() {
+  const el = drawer();
+  if (!el.classList.contains('docked')) return;
+  el.classList.remove('docked');
+  el.setAttribute('aria-hidden', 'true');
+  document.body.classList.remove('ai-docked');
+  if (dockHome) dockHome.parent.insertBefore(el, dockHome.next);
 }
 
 function closeAi() {
@@ -212,6 +244,7 @@ function regenerate() {
 
 export function initAi() {
   $('#ai-fab').addEventListener('click', () => (drawer().classList.contains('open') ? closeAi() : openAi()));
+  window.addEventListener('route-change', undockAi);
   $('#ai-close').addEventListener('click', closeAi);
   $('#ai-clear').addEventListener('click', () => {
     controller?.abort();

@@ -490,4 +490,60 @@ ${MAP_RULES}`;
   }
 });
 
+// ---------- Funzioni usate dallo Studio (contenuti preparati in sottofondo) ----------
+
+/** Motivo per cui l'utente non può usare l'AI adesso, oppure null. */
+export function aiUnavailableReason(user) {
+  if (!config.aiEnabled) return 'Assistente AI non configurato: il proprietario deve impostare GEMINI_API_KEY.';
+  if (!hasRole(user, 'owner')) {
+    const { n } = db.prepare(`SELECT COUNT(*) AS n FROM ai_requests WHERE user_id = ? AND created_at > datetime('now', '-1 day')`).get(user.id);
+    if (n >= config.aiDailyLimit) return `Hai raggiunto il limite giornaliero di ${config.aiDailyLimit} richieste all'AI.`;
+  }
+  return null;
+}
+
+/** Messaggio d'errore comprensibile per lo studente (con il dettaglio tecnico per il proprietario). */
+export function friendlyAiError(err, user) {
+  if (err instanceof SyntaxError || /concetti|Domanda \d+|almeno una domanda|vuot/.test(err?.message || '')) {
+    return 'L\'AI ha restituito un risultato non valido: riprova.';
+  }
+  return apiErrorMessage(err, user).message;
+}
+
+export { askJson, noteMaterial };
+
+/** Quiz su un appunto, salvato tra i quiz del sito. Restituisce l'id del quiz. */
+export async function quizForNote({ user, note, material, instructions, count = 10 }) {
+  const request = `Crea un quiz di verifica a scelta multipla in italiano sull'appunto "${note.title}" (materia "${note.subject_name}", argomento "${note.topic_name}").
+- Numero di domande: esattamente ${count}
+- Difficoltà: media
+- Ogni domanda deve avere 4 risposte, una sola corretta (correct_index parte da 0), e una breve spiegazione della risposta giusta.
+- Varia la posizione della risposta corretta e rendi plausibili le risposte sbagliate. Non ripetere domande.
+- Dai al quiz un titolo breve e specifico e una descrizione di una riga.
+${material.length ? '- Basa le domande sull\'appunto allegato.' : '- L\'appunto non è leggibile: usa le tue conoscenze sull\'argomento, a livello di scuola superiore.'}
+${instructions ? `Indicazioni aggiuntive dello studente: ${instructions}` : ''}`;
+  const data = await askJson([...material, { type: 'text', text: request }], { geminiSchema: GEMINI_QUIZ_SCHEMA, schema: QUIZ_SCHEMA, userId: user.id, kind: 'quiz' });
+  const quiz = {
+    title: String(data.title || `Quiz: ${note.title}`).slice(0, 150),
+    description: String(data.description || '').slice(0, 1000),
+    subject_id: note.subject_id,
+    topic_id: note.topic_id,
+    questions: normalizeQuestions(data.questions),
+  };
+  return { id: saveQuiz(quiz, user.id), title: quiz.title };
+}
+
+/** Mappa concettuale per l'interrogazione su un appunto. Restituisce l'id della mappa. */
+export async function mapForNote({ user, note, material, instructions }) {
+  const request = `Crea una mappa concettuale per preparare un'interrogazione sull'appunto "${note.title}" (materia "${note.subject_name}", argomento "${note.topic_name}").
+Deve aiutare lo studente a ripassare e a esporre l'argomento in modo ordinato: concetto centrale, 4-7 rami principali e per ognuno i sotto-concetti importanti.
+${material.length ? 'Basati sull\'appunto allegato.' : 'L\'appunto non è leggibile: usa le tue conoscenze sull\'argomento, a livello di scuola superiore.'}
+Dai alla mappa un titolo breve.
+${MAP_RULES}
+${instructions ? `Indicazioni dello studente: ${instructions}` : ''}`;
+  const data = await askJson([...material, { type: 'text', text: request }], { geminiSchema: GEMINI_MAP_SCHEMA, schema: MAP_SCHEMA, userId: user.id, kind: 'map' });
+  const map = normalizeMap(data);
+  return { id: saveMap({ userId: user.id, noteId: note.id, map }), title: map.title };
+}
+
 export default router;

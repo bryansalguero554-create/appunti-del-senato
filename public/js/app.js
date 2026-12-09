@@ -5,6 +5,7 @@ import { renderSubject } from './pages/subject.js';
 import { renderTopic } from './pages/topic.js';
 import { renderNote } from './pages/note.js';
 import { renderMap } from './pages/map.js';
+import { renderStudioItem } from './pages/studio.js';
 import { renderQuizList, renderQuizTake, renderQuizEditor } from './pages/quiz.js';
 import { renderProfile } from './pages/profile.js';
 import { renderAdmin } from './pages/admin.js';
@@ -20,6 +21,7 @@ const routes = [
   [/^\/argomento\/(\d+)$/, renderTopic, 'home'],
   [/^\/appunto\/(\d+)$/, renderNote, 'home'],
   [/^\/mappa\/(\d+)$/, renderMap, 'home'],
+  [/^\/studio\/(\d+)$/, renderStudioItem, 'home'],
   [/^\/quiz$/, renderQuizList, 'quiz'],
   [/^\/quiz\/nuovo$/, renderQuizEditor, 'quiz'],
   [/^\/quiz\/(\d+)\/modifica$/, renderQuizEditor, 'quiz'],
