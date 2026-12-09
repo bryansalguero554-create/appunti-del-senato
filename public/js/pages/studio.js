@@ -259,6 +259,8 @@ function renderAudio(el, d, _title, item) {
       }
       loading = false; status();
     }
+    // iPhone/iPad: l'audio si sente anche con l'interruttore del silenzioso attivo (come musica e podcast)
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* non supportato */ }
     if (!audio) attach();
     const seek = () => { if (from != null && audio.duration) audio.currentTime = starts[from] * audio.duration; };
     if (from != null) { if (audio.readyState >= 1) seek(); else audio.addEventListener('loadedmetadata', seek, { once: true }); }

@@ -243,7 +243,7 @@ function regenerate() {
 }
 
 export function initAi() {
-  $('#ai-fab').addEventListener('click', () => (drawer().classList.contains('open') ? closeAi() : openAi()));
+  $('#ai-fab')?.addEventListener('click', () => (drawer().classList.contains('open') ? closeAi() : openAi()));
   window.addEventListener('route-change', undockAi);
   $('#ai-close').addEventListener('click', closeAi);
   $('#ai-clear').addEventListener('click', () => {
