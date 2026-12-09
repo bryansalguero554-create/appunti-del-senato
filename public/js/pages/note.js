@@ -315,7 +315,7 @@ export async function renderNote(app, { params: [id], query }) {
       </p>
       ${note.description ? `<p class="note-desc">${esc(note.description)}</p>` : ''}
     </header>
-    ${tabs.length ? `<div class="seg" role="tablist" aria-label="Sezioni dell'appunto">
+    ${tabs.length ? `<div class="seg note-seg" role="tablist" aria-label="Sezioni dell'appunto">
       ${tabs.map(([k, label]) => `<button type="button" role="tab" class="seg-btn" data-tab="${k}" id="tab-${k}" aria-controls="pane-${k}">${label}</button>`).join('')}
       <span class="seg-pill" aria-hidden="true"></span>
     </div>` : ''}

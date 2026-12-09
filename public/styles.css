@@ -614,7 +614,7 @@ table.data select { width: auto; padding: 5px 10px; font-size: .85rem; }
 .seg { display: flex; gap: 4px; padding: 4px; background: var(--surface-2); border-radius: 12px; }
 .seg label { flex: 1; margin: 0; cursor: pointer; position: relative; }
 .seg input { position: absolute; opacity: 0; pointer-events: none; }
-.seg span { display: block; text-align: center; padding: 8px 6px; border-radius: 9px; font-size: .9rem; font-weight: 500; color: var(--text); transition: background .25s, box-shadow .25s, transform .3s var(--spring); }
+.seg label > span { display: block; text-align: center; padding: 8px 6px; border-radius: 9px; font-size: .9rem; font-weight: 500; color: var(--text); transition: background .25s, box-shadow .25s, transform .3s var(--spring); }
 .seg input:checked + span { background: var(--surface); box-shadow: 0 1px 4px rgb(0 0 0 / .12); }
 .seg input:focus-visible + span { outline: 2px solid var(--primary); }
 .qg-loading { text-align: center; padding: 18px 0 6px; animation: drop-in .4s var(--ease); }
@@ -800,7 +800,7 @@ picture { display: contents; }
 .note-desc { margin: 12px auto 0; max-width: 62ch; color: var(--muted); }
 
 /* selettore a segmenti: la pillola scorre sotto la scheda attiva */
-.seg { --seg-n: 3; --seg-i: 0; position: relative; display: grid; grid-template-columns: repeat(var(--seg-n), 1fr);
+.note-seg { --seg-n: 3; --seg-i: 0; position: relative; display: grid; gap: 0; grid-template-columns: repeat(var(--seg-n), 1fr);
   width: min(440px, 100%); margin: 0 auto 26px; padding: 4px; border-radius: 999px; background: var(--surface-3); }
 .seg-btn { position: relative; z-index: 1; height: 38px; border: 0; border-radius: 999px; background: transparent; color: var(--muted);
   font: inherit; font-size: .95rem; font-weight: 600; letter-spacing: -.01em; cursor: pointer; transition: color .25s; }
@@ -995,3 +995,24 @@ body.ai-docked .ai-fab { display: none; }
   .studio-page { padding: 0; max-width: none; }
   .ig { box-shadow: none; }
 }
+
+/* ---------- Presentazione a tutto schermo su iPhone (senza Fullscreen API) ---------- */
+#sl-close { display: none; }
+.sv-slides.is-full { position: fixed; inset: 0; z-index: 3000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  background: #000; }
+.sv-slides.is-full .slide-stage { width: min(100%, calc((100dvh - 80px) * 16 / 9)); border-radius: 12px; box-shadow: none; }
+.sv-slides.is-full .slide-note, .sv-slides.is-full #sl-full { display: none; }
+.sv-slides.is-full #sl-close { display: inline-flex; margin-left: auto; }
+.sv-slides.is-full .slide-bar { width: min(100%, calc((100dvh - 80px) * 16 / 9)); color: #fff; }
+html.slides-full, html.slides-full body { overflow: hidden; }
+html.slides-full #ai-fab { display: none !important; }
+
+/* ---------- Audio: scelta della voce ---------- */
+.audio-voice { display: inline-flex; justify-self: start; width: max-content; max-width: 100%; gap: 4px; padding: 4px; margin: 14px 0 4px; border-radius: 999px; background: var(--surface-3); }
+.audio-voice button { height: 32px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font: inherit; font-size: .88rem; font-weight: 600; cursor: pointer; transition: background .2s, color .2s; }
+.audio-voice button[aria-checked="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
+.audio-voice button:focus-visible { outline: 2px solid var(--hue); outline-offset: 2px; }
+.audio-play.loading .au-icon { width: 22px; height: 22px; border: 3px solid rgb(255 255 255 / .35); border-top-color: #fff; border-radius: 50%; transform: none; animation: au-spin .8s linear infinite; }
+@keyframes au-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .audio-play.loading .au-icon { animation-duration: 2.4s; } }

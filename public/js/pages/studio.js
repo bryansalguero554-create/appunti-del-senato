@@ -137,6 +137,7 @@ function renderSlides(el, d, title) {
       <span id="sl-count"></span>
       <button type="button" class="btn" id="sl-next" aria-label="Diapositiva successiva">›</button>
       <button type="button" class="btn" id="sl-full">Schermo intero</button>
+      <button type="button" class="btn" id="sl-close" aria-label="Esci dallo schermo intero">Chiudi</button>
     </div>
     <div class="slide-note" id="sl-note"></div>
   </div>`;
@@ -155,13 +156,22 @@ function renderSlides(el, d, title) {
   el.querySelector('#sl-prev').addEventListener('click', () => go(i - 1));
   el.querySelector('#sl-next').addEventListener('click', () => go(i + 1));
   stage.addEventListener('click', (e) => go(e.offsetX < stage.clientWidth / 3 ? i - 1 : i + 1));
+  // Su iPhone il browser non permette lo schermo intero vero: le diapositive coprono tutta la pagina
+  const box = el.querySelector('.sv-slides');
+  const setFull = (on) => {
+    box.classList.toggle('is-full', on);
+    document.documentElement.classList.toggle('slides-full', on);
+  };
   el.querySelector('#sl-full').addEventListener('click', () => {
     const req = stage.requestFullscreen || stage.webkitRequestFullscreen;
-    if (req) req.call(stage);
-    else toast('Ruota il telefono in orizzontale per vedere le diapositive più grandi.');
+    if (req) Promise.resolve(req.call(stage)).catch(() => setFull(true));
+    else setFull(true);
   });
+  el.querySelector('#sl-close').addEventListener('click', () => setFull(false));
+  window.addEventListener('route-change', () => setFull(false), { once: true });
   const onKey = (e) => {
     if (e.target.closest('input, textarea')) return;
+    if (e.key === 'Escape' && box.classList.contains('is-full')) { setFull(false); return; }
     if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); go(i + 1); }
     if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); go(i - 1); }
   };
@@ -195,40 +205,101 @@ function italianVoices() {
   return { a, b, same: a === b, found: it.length > 0 };
 }
 
-function renderAudio(el, d) {
-  const synth = window.speechSynthesis;
-  if (!synth) {
-    el.innerHTML = '<p class="studio-empty">Questo browser non può leggere il testo ad alta voce. Puoi comunque leggere il copione qui sotto.</p>';
-  }
+const minutes = (d) => ((m) => (m === 1 ? 'circa 1 minuto' : `circa ${m} minuti`))(Math.max(1, Math.round(d.lines.reduce((n, l) => n + l.text.length, 0) / 900)));
+
+function renderAudio(el, d, _title, item) {
+  const synth = window.speechSynthesis || null;
   let i = 0;
   let playing = false;
   let rate = 1;
   let voices = italianVoices();
+  // "ai": voce naturale generata da Gemini (file audio); "device": sintesi vocale del dispositivo
+  let mode = 'ai';
+  let audio = null;
+  let loading = false;
+  // posizione di inizio di ogni battuta nel file, stimata dalla lunghezza del testo
+  const lens = d.lines.map((l) => l.text.length + 12);
+  const total = lens.reduce((a, b) => a + b, 0);
+  const starts = lens.map((_, n) => lens.slice(0, n).reduce((a, b) => a + b, 0) / total);
+
   el.innerHTML = `<div class="sv-audio">
-    ${synth ? `<div class="audio-player">
+    <div class="audio-player">
       <button type="button" class="audio-play" id="au-play" aria-label="Ascolta"><span class="au-icon"></span></button>
       <div class="audio-info">
         <strong>Ripasso a due voci</strong>
-        <span id="au-status">${d.lines.length} battute, ${((m) => m === 1 ? 'circa 1 minuto' : `circa ${m} minuti`)(Math.max(1, Math.round(d.lines.reduce((n, l) => n + l.text.length, 0) / 900)))}</span>
-        <div class="sv-bar"><span id="au-bar"></span></div>
+        <span id="au-status">${d.lines.length} battute, ${minutes(d)}</span>
+        <div class="sv-bar" id="au-track"><span id="au-bar"></span></div>
       </div>
       <button type="button" class="btn btn-sm" id="au-rate" aria-label="Velocità">1×</button>
-    </div>` : ''}
+    </div>
+    <div class="audio-voice" role="radiogroup" aria-label="Voce">
+      <button type="button" role="radio" data-mode="ai" aria-checked="true">Voce AI naturale</button>
+      ${synth ? '<button type="button" role="radio" data-mode="device" aria-checked="false">Voce del dispositivo</button>' : ''}
+    </div>
     <ol class="transcript" id="au-lines">${d.lines.map((l, n) => `<li data-i="${n}" class="${l.speaker === 'B' ? 'luca' : 'sara'}">
       <span class="who">${l.speaker === 'B' ? 'Luca' : 'Sara'}</span><span class="what">${esc(l.text)}</span></li>`).join('')}</ol>
-    <p class="muted small">L'audio usa la voce del tuo dispositivo: su iPhone, iPad e Mac le voci italiane migliori si scaricano da Impostazioni › Accessibilità › Contenuto letto ad alta voce.</p>
+    <p class="muted small" id="au-hint"></p>
   </div>`;
-  if (!synth) return;
-  synth.onvoiceschanged = () => { voices = italianVoices(); };
   const $ = (s) => el.querySelector(s);
-  const mark = () => {
+  const status = (t) => { $('#au-status').textContent = t || `${d.lines.length} battute, ${minutes(d)}`; };
+  const hint = () => {
+    $('#au-hint').textContent = mode === 'ai'
+      ? 'La voce AI viene preparata la prima volta che premi play (circa un minuto), poi parte subito.'
+      : 'Voce del tuo dispositivo: su iPhone, iPad e Mac le voci italiane migliori si scaricano da Impostazioni › Accessibilità › Contenuto letto ad alta voce.';
+  };
+  const mark = (progress) => {
     el.querySelectorAll('#au-lines li').forEach((li, n) => li.classList.toggle('now', playing && n === i));
-    $('#au-bar').style.width = `${(i / d.lines.length) * 100}%`;
+    $('#au-bar').style.width = `${(progress ?? i / d.lines.length) * 100}%`;
     $('#au-play').classList.toggle('on', playing);
-    $('#au-play').setAttribute('aria-label', playing ? 'Pausa' : 'Ascolta');
+    $('#au-play').classList.toggle('loading', loading);
+    $('#au-play').setAttribute('aria-label', loading ? 'Preparazione' : playing ? 'Pausa' : 'Ascolta');
     const now = el.querySelector('#au-lines li.now');
     if (now) now.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   };
+
+  // ---- voce AI ----
+  const lineAt = (p) => { let n = 0; while (n + 1 < starts.length && starts[n + 1] <= p) n += 1; return n; };
+  const attach = () => {
+    audio = new Audio(`/api/studio/${item.id}/voice.wav`);
+    audio.preload = 'auto';
+    audio.playbackRate = rate;
+    audio.addEventListener('timeupdate', () => {
+      if (!audio.duration) return;
+      const p = audio.currentTime / audio.duration;
+      const n = lineAt(p);
+      if (n !== i) { i = n; }
+      mark(p);
+    });
+    audio.addEventListener('ended', () => { playing = false; i = 0; mark(0); });
+    audio.addEventListener('pause', () => { if (playing && !audio.ended) { playing = false; mark(audio.currentTime / (audio.duration || 1)); } });
+    audio.addEventListener('play', () => { playing = true; mark(); });
+  };
+  const playAi = async (from) => {
+    if (!audio && !item.voice) {
+      loading = true; mark(); status('Preparo la voce AI… (fino a un minuto)');
+      try {
+        await api(`/studio/${item.id}/voice`, { method: 'POST' });
+        item.voice = true;
+      } catch (err) {
+        loading = false; status();
+        if (synth) { toast(`${err.message} Uso la voce del dispositivo.`, 'error'); setMode('device'); playDevice(from ?? 0); }
+        else toastError(err);
+        return;
+      }
+      loading = false; status();
+    }
+    if (!audio) attach();
+    const seek = () => { if (from != null && audio.duration) audio.currentTime = starts[from] * audio.duration; };
+    if (from != null) { if (audio.readyState >= 1) seek(); else audio.addEventListener('loadedmetadata', seek, { once: true }); }
+    try {
+      await audio.play();
+    } catch {
+      playing = false; mark();
+      status('Voce pronta: premi play per ascoltare');
+    }
+  };
+
+  // ---- voce del dispositivo ----
   const speak = () => {
     if (!playing) return;
     if (i >= d.lines.length) { playing = false; i = 0; mark(); return; }
@@ -244,30 +315,54 @@ function renderAudio(el, d) {
     mark();
     synth.speak(u);
   };
-  const stop = () => { playing = false; synth.cancel(); mark(); };
-  $('#au-play').addEventListener('click', () => {
-    if (playing) return stop();
+  const playDevice = (from) => {
     voices = italianVoices();
     if (!voices.found) toast('Nessuna voce italiana sul dispositivo: uso quella predefinita.');
+    if (from != null) i = from;
     playing = true;
     synth.cancel();
     speak();
-    return undefined;
+  };
+
+  const stop = () => {
+    playing = false;
+    if (audio) audio.pause();
+    synth?.cancel();
+    mark();
+  };
+  const setMode = (m) => {
+    if (m === mode) return;
+    stop();
+    mode = m;
+    el.querySelectorAll('.audio-voice [data-mode]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === m)));
+    hint();
+  };
+  const play = (from) => (mode === 'ai' ? playAi(from) : playDevice(from));
+
+  $('#au-play').addEventListener('click', () => {
+    if (loading) return;
+    if (playing) { stop(); return; }
+    play(mode === 'ai' ? null : i);
   });
   $('#au-rate').addEventListener('click', () => {
     rate = rate === 1 ? 1.25 : rate === 1.25 ? 1.5 : rate === 1.5 ? 0.85 : 1;
     $('#au-rate').textContent = `${rate}×`.replace('.', ',');
-    if (playing) { synth.cancel(); speak(); }
+    if (audio) audio.playbackRate = rate;
+    if (playing && mode === 'device') { synth.cancel(); speak(); }
   });
   $('#au-lines').addEventListener('click', (e) => {
     const li = e.target.closest('li[data-i]');
-    if (!li) return;
-    i = Number(li.dataset.i);
-    playing = true;
-    synth.cancel();
-    speak();
+    if (!li || loading) return;
+    synth?.cancel();
+    play(Number(li.dataset.i));
   });
-  window.addEventListener('route-change', () => { playing = false; synth.cancel(); }, { once: true });
+  el.querySelector('.audio-voice').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-mode]');
+    if (b) setMode(b.dataset.mode);
+  });
+  if (synth) synth.onvoiceschanged = () => { voices = italianVoices(); };
+  window.addEventListener('route-change', () => { playing = false; audio?.pause(); synth?.cancel(); }, { once: true });
+  hint();
   mark();
 }
 
@@ -304,7 +399,7 @@ export async function renderStudioItem(app, { params: [id] }) {
     body.innerHTML = `<div class="studio-item failed"><div class="studio-item-text"><strong>Non è stato possibile prepararlo</strong><span>${esc(item.error || '')}</span></div><a class="btn btn-sm" href="${back}">Riprova dallo Studio</a></div>`;
     return;
   }
-  const draw = () => RENDER[item.kind]?.(body, item.data, item.title);
+  const draw = () => RENDER[item.kind]?.(body, item.data, item.title, item);
   draw();
   // le formule vengono disegnate appena KaTeX è pronto
   if (hasMath(JSON.stringify(item.data))) ensureKatex(draw);

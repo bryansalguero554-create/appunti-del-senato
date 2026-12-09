@@ -1,7 +1,11 @@
 // Studio: contenuti di studio preparati dall'AI a partire da un appunto (riassunto, flashcard, audio,
 // presentazione, infografica, domande dell'interrogazione, quiz e mappa). Vengono creati in sottofondo:
 // lo studente può chiudere la pagina e riceve una notifica quando sono pronti.
+import fs from 'node:fs';
+import path from 'node:path';
 import { Router } from 'express';
+import { config } from '../config.js';
+import { speakDialogue } from '../gemini.js';
 import { db } from '../db.js';
 import { requireAuth, hasRole } from '../auth.js';
 import { getNote } from './content.js';
@@ -180,6 +184,7 @@ function publicItem(row, withData = false) {
     created_at: row.created_at,
     updated_at: row.updated_at,
     link: row.status === 'ready' ? linkOf(row, data) : null,
+    ...(row.kind === 'audio' && row.status === 'ready' ? { voice: fs.existsSync(voiceFile(row.id)) } : {}),
     ...(withData ? { data, note_title: row.note_title ?? null } : {}),
   };
 }
@@ -219,8 +224,57 @@ ${instructions ? `Indicazioni dello studente: ${instructions}` : ''}`;
   }
 }
 
+// Voce AI dell'audio: file WAV generato da Gemini alla prima richiesta e tenuto sul disco del server.
+// Se il server riparte senza il file, viene rigenerato quando qualcuno lo ascolta di nuovo.
+const VOICE_DIR = path.join(config.dataDir, 'studio-audio');
+function voiceFile(id) { return path.join(VOICE_DIR, `${Number(id)}.wav`); }
+const voiceJobs = new Map();
+
+async function makeVoice(row) {
+  const { lines } = JSON.parse(row.data);
+  const wav = await speakDialogue(lines.map((l) => ({ speaker: l.speaker === 'B' ? 'Luca' : 'Sara', text: l.text })));
+  fs.mkdirSync(VOICE_DIR, { recursive: true });
+  const tmp = `${voiceFile(row.id)}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, wav);
+  fs.renameSync(tmp, voiceFile(row.id));
+}
+
 const router = Router();
 router.use(requireAuth);
+
+const ownAudio = (req) => {
+  const row = db.prepare("SELECT * FROM studio_items WHERE id = ? AND kind = 'audio' AND status = 'ready'").get(Number(req.params.id));
+  return row && (row.user_id === req.user.id || hasRole(req.user, 'owner')) ? row : null;
+};
+
+router.post('/:id/voice', async (req, res) => {
+  const row = ownAudio(req);
+  if (!row) return res.status(404).json({ error: 'Audio non trovato.' });
+  if (fs.existsSync(voiceFile(row.id))) return res.json({ ready: true });
+  if (!config.geminiApiKey) return res.status(503).json({ error: 'La voce AI richiede la chiave di Google Gemini.' });
+  let job = voiceJobs.get(row.id);
+  if (!job) {
+    const blocked = aiUnavailableReason(req.user);
+    if (blocked) return res.status(config503(blocked)).json({ error: blocked });
+    db.prepare('INSERT INTO ai_requests (user_id, kind) VALUES (?, ?)').run(req.user.id, 'voice');
+    job = makeVoice(row).finally(() => voiceJobs.delete(row.id));
+    voiceJobs.set(row.id, job);
+  }
+  try {
+    await job;
+    res.json({ ready: true });
+  } catch (err) {
+    console.error('[Studio] voce AI non riuscita:', err?.message || err);
+    res.status(err?.status === 429 ? 429 : 502).json({ error: friendlyAiError(err, req.user) });
+  }
+});
+
+router.get('/:id/voice.wav', (req, res) => {
+  const row = ownAudio(req);
+  if (!row || !fs.existsSync(voiceFile(row.id))) return res.status(404).json({ error: 'Audio non trovato.' });
+  res.set('Cache-Control', 'private, max-age=86400');
+  res.sendFile(voiceFile(row.id));
+});
 
 router.get('/', (req, res) => {
   const noteId = Number(req.query.noteId);
@@ -269,6 +323,7 @@ router.delete('/:id', (req, res) => {
   const row = db.prepare('SELECT user_id FROM studio_items WHERE id = ?').get(Number(req.params.id));
   if (!row || row.user_id !== req.user.id) return res.status(404).json({ error: 'Contenuto non trovato.' });
   db.prepare('DELETE FROM studio_items WHERE id = ?').run(Number(req.params.id));
+  fs.rmSync(voiceFile(req.params.id), { force: true });
   res.json({ ok: true });
 });
 
