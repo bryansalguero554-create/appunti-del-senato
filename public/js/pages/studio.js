@@ -244,7 +244,7 @@ function renderAudio(el, d, _title, item) {
   const status = (t) => { $('#au-status').textContent = t || `${d.lines.length} battute, ${minutes(d)}`; };
   const hint = () => {
     $('#au-hint').textContent = mode === 'ai'
-      ? 'La voce AI viene preparata la prima volta che premi play (circa un minuto), poi parte subito.'
+      ? 'La voce AI viene preparata la prima volta che premi play (uno o due minuti), poi parte subito.'
       : 'Voce del tuo dispositivo: su iPhone, iPad e Mac le voci italiane migliori si scaricano da Impostazioni › Accessibilità › Contenuto letto ad alta voce.';
   };
   const mark = (progress) => {
@@ -276,7 +276,7 @@ function renderAudio(el, d, _title, item) {
   };
   const playAi = async (from) => {
     if (!audio && !item.voice) {
-      loading = true; mark(); status('Preparo la voce AI… (fino a un minuto)');
+      loading = true; mark(); status('Preparo la voce AI… (uno o due minuti)');
       try {
         await api(`/studio/${item.id}/voice`, { method: 'POST' });
         item.voice = true;

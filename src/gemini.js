@@ -205,6 +205,23 @@ function wav(pcm, rate) {
   return Buffer.concat([h, pcm]);
 }
 
+/** Riduce la frequenza (es. 24 → 16 kHz): per la voce basta e il file pesa un terzo in meno. */
+function resample(pcm, from, to) {
+  if (from <= to) return pcm;
+  const n = Math.floor((pcm.length / 2) * to / from);
+  const out = Buffer.alloc(n * 2);
+  const last = pcm.length / 2 - 1;
+  for (let i = 0; i < n; i++) {
+    const x = i * from / to;
+    const k = Math.floor(x);
+    const f = x - k;
+    const a = pcm.readInt16LE(Math.min(k, last) * 2);
+    const b = pcm.readInt16LE(Math.min(k + 1, last) * 2);
+    out.writeInt16LE(Math.round(a + (b - a) * f), i * 2);
+  }
+  return out;
+}
+
 /**
  * Legge un dialogo con due voci naturali. lines: [{ speaker: 'Sara'|'Luca', text }].
  * Restituisce un file WAV (Buffer).
@@ -236,7 +253,7 @@ export async function speakDialogue(lines) {
       const part = (data.candidates?.[0]?.content?.parts || []).find((p) => p.inlineData?.data);
       if (!part) throw new GeminiError(`nessun audio nella risposta (${data.candidates?.[0]?.finishReason || 'senza motivo'})`, 502);
       const rate = Number(/rate=(\d+)/.exec(part.inlineData.mimeType || '')?.[1]) || 24000;
-      return wav(Buffer.from(part.inlineData.data, 'base64'), rate);
+      return wav(resample(Buffer.from(part.inlineData.data, 'base64'), rate, 16000), Math.min(rate, 16000));
     } catch (err) {
       lastErr = err;
       if (err?.name === 'TimeoutError') { lastErr = new GeminiError('la voce AI ci ha messo troppo', 504); continue; }
