@@ -145,6 +145,18 @@
   footer h2 { font-size: clamp(1.8rem, 4.5vw, 2.6rem); }
   footer p { margin-top: 12px; color: var(--muted); }
   footer .btn { margin-top: 26px; height: 52px; padding: 0 30px; font-size: 1.05rem; }
+
+  /* ---- telefono: niente pezzi nascosti ---- */
+  .only-narrow { display: none; }
+  @media (max-width: 760px) {
+    .only-wide { display: none !important; }
+    .only-narrow { display: block; }
+    .hero-shots .phone { position: static; width: min(270px, 72%); }
+    .phones { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: none; overflow: visible; scroll-snap-type: none; padding: 0; margin-left: 0; margin-right: 0; gap: 44px; }
+    .phones .phone { width: min(270px, 76%); }
+    .steps .shot img { object-fit: contain; object-position: center; }
+    .tool-media .phone.only-narrow { width: min(280px, 78%); }
+  }
 </style>
 </head>
 <body>
@@ -172,7 +184,7 @@
       </ul>
 
       <div class="hero-shots">
-        <div class="laptop"><img src="img/d-studio.jpg" width="2560" height="1600" alt="La scheda Studio di un appunto: otto strumenti in griglia e sotto i contenuti già preparati"></div>
+        <div class="laptop only-wide"><img src="img/d-studio.jpg" width="2560" height="1600" alt="La scheda Studio di un appunto: otto strumenti in griglia e sotto i contenuti già preparati"></div>
         <div class="phone"><img src="img/m-studio.jpg" width="780" height="1688" alt="La scheda Studio sul telefono"></div>
       </div>
     </div>
@@ -248,7 +260,7 @@
           <h3>Paragrafi in ordine e cosa ricordare.</h3>
           <p>Un'introduzione, le sezioni principali e un riquadro finale con i punti da sapere per la verifica. Si può copiare o scaricare.</p>
         </div>
-        <div class="tool-media"><div class="laptop"><img src="img/d-summary.jpg" width="1840" height="1320" alt="Un riassunto sulla Locandiera diviso in sezioni" loading="lazy"></div></div>
+        <div class="tool-media"><div class="laptop only-wide"><img src="img/d-summary.jpg" width="1840" height="1320" alt="Un riassunto sulla Locandiera diviso in sezioni" loading="lazy"></div><div class="phone only-narrow"><img src="img/m-summary.jpg" width="780" height="1688" alt="Il riassunto sul telefono" loading="lazy"></div></div>
       </article>
 
       <article class="tool" id="mappa" style="--hue:var(--t-map)">
@@ -287,7 +299,7 @@
           <h3>Mettiti alla prova.</h3>
           <p>Domande a scelta multipla con correzione e spiegazione di ogni risposta. Il quiz finisce nella sezione Quiz, con la classifica.</p>
         </div>
-        <div class="tool-media"><div class="laptop"><img src="img/d-quiz.jpg" width="2200" height="1340" alt="Un quiz sulla Locandiera con le opzioni di risposta" loading="lazy"></div></div>
+        <div class="tool-media"><div class="laptop only-wide"><img src="img/d-quiz.jpg" width="2200" height="1340" alt="Un quiz sulla Locandiera con le opzioni di risposta" loading="lazy"></div><div class="phone only-narrow"><img src="img/m-quiz.jpg" width="780" height="1688" alt="Il quiz sul telefono" loading="lazy"></div></div>
       </article>
 
       <article class="tool" id="infografica" style="--hue:var(--t-info)">
@@ -296,7 +308,7 @@
           <h3>Numeri, date e concetti su una pagina.</h3>
           <p>Le cifre chiave in grande, i concetti a blocchi, una linea del tempo e la frase da portarsi a casa. Si stampa o si salva in PDF.</p>
         </div>
-        <div class="tool-media"><div class="laptop"><img src="img/d-infographic.jpg" width="1760" height="1520" alt="Un'infografica con anno, atti, blocchi sui personaggi e linea del tempo" loading="lazy"></div></div>
+        <div class="tool-media"><div class="laptop only-wide"><img src="img/d-infographic.jpg" width="1760" height="1520" alt="Un'infografica con anno, atti, blocchi sui personaggi e linea del tempo" loading="lazy"></div><div class="phone only-narrow"><img src="img/m-infographic.jpg" width="780" height="1688" alt="L'infografica sul telefono" loading="lazy"></div></div>
       </article>
 
       <article class="tool" id="interrogazione" style="--hue:var(--t-oral)">
@@ -305,7 +317,7 @@
           <h3>Le domande che potrebbe farti il prof.</h3>
           <p>Prima prova a rispondere ad alta voce, poi apri la risposta modello e il consiglio su come presentarla meglio.</p>
         </div>
-        <div class="tool-media"><div class="laptop"><img src="img/d-oral.jpg" width="1840" height="1070" alt="Domande dell'interrogazione con risposta modello e consiglio" loading="lazy"></div></div>
+        <div class="tool-media"><div class="laptop only-wide"><img src="img/d-oral.jpg" width="1840" height="1070" alt="Domande dell'interrogazione con risposta modello e consiglio" loading="lazy"></div><div class="phone only-narrow"><img src="img/m-oral.jpg" width="780" height="1688" alt="L'interrogazione sul telefono" loading="lazy"></div></div>
       </article>
     </section>
 
