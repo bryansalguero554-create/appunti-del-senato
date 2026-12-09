@@ -2,10 +2,9 @@ import {
   state, api, esc, formatBytes, formatDate, fileType, openModal, confirmDialog, toast, toastError,
   setAiContext, renderMarkdown, sanitize, loadScript, spinner, loadPdfJs, saveBlob,
 } from '../util.js';
-import { openAi } from '../ai.js';
+import { dockAi, undockAi } from '../ai.js';
+import { renderStudio } from '../studio.js';
 import { addZoomBar } from '../zoom.js';
-import { openQuizGenerator } from '../quizgen.js';
-import { openMapGenerator } from '../mapgen.js';
 
 // SheetJS non è più pubblicato su npm: viene caricato dal suo CDN ufficiale solo quando serve.
 const SHEETJS_URL = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
@@ -292,56 +291,84 @@ async function renderViewer(el, note) {
   noPreview(AI_READABLE.includes(ext) ? 'Anteprima non disponibile nel browser, ma l\'assistente AI può leggerne il contenuto.' : '');
 }
 
-export async function renderNote(app, { params: [id] }) {
+export async function renderNote(app, { params: [id], query }) {
   const { note } = await api(`/notes/${id}`);
   setAiContext({
     subjectId: note.subject_id, topicId: note.topic_id, noteId: note.id,
     label: `${note.subject_icon} ${note.subject_name} › ${note.topic_name}`, noteTitle: note.title,
   });
   const type = fileType(note.ext);
+  const ai = state.site.aiEnabled;
+  const tabs = ai ? [['file', 'Appunto'], ['chat', 'Chat'], ['studio', 'Studio']] : [];
+  let tab = tabs.some(([k]) => k === query?.get('tab')) ? query.get('tab') : 'file';
 
+  app.className = 'container note-page';
   app.innerHTML = `
-    <div class="page-head">
-      <div class="titles">
-        <div class="breadcrumb"><a href="#/">Materie</a> › <a href="#/materia/${note.subject_id}">${esc(note.subject_icon)} ${esc(note.subject_name)}</a> › <a href="#/argomento/${note.topic_id}">📁 ${esc(note.topic_name)}</a> ›</div>
-        <h1>${type.icon} ${esc(note.title)}</h1>
-        ${note.description ? `<p class="muted">${esc(note.description)}</p>` : ''}
+    <header class="note-head">
+      <div class="breadcrumb"><a href="#/">Materie</a> › <a href="#/materia/${note.subject_id}">${esc(note.subject_icon)} ${esc(note.subject_name)}</a> › <a href="#/argomento/${note.topic_id}">${esc(note.topic_name)}</a></div>
+      <h1>${esc(note.title)}</h1>
+      <p class="note-byline">
+        <span>${type.icon} ${type.label}, ${formatBytes(note.size)}</span>
+        <span>di ${esc(note.author_name || 'utente eliminato')}</span>
+        <span>${formatDate(note.created_at)}</span>
+        ${note.fromDrive ? '<span>da Google Drive</span>' : ''}
+      </p>
+      ${note.description ? `<p class="note-desc">${esc(note.description)}</p>` : ''}
+    </header>
+    ${tabs.length ? `<div class="seg" role="tablist" aria-label="Sezioni dell'appunto">
+      ${tabs.map(([k, label]) => `<button type="button" role="tab" class="seg-btn" data-tab="${k}" id="tab-${k}" aria-controls="pane-${k}">${label}</button>`).join('')}
+      <span class="seg-pill" aria-hidden="true"></span>
+    </div>` : ''}
+    <section class="note-pane" id="pane-file" role="tabpanel" aria-labelledby="tab-file">
+      <div class="note-toolbar">
+        <button class="btn btn-primary btn-sm" id="fullscreen" aria-label="Schermo intero">⤢<span class="hide-sm"> Schermo intero</span></button>
+        <a class="btn btn-sm" href="/api/notes/${note.id}/file/${encodeURIComponent(note.original_name)}?download=1" data-download>Scarica</a>
+        ${note.canManage ? `<span class="note-toolbar-gap"></span>
+          <button type="button" class="btn btn-ghost btn-sm" id="edit-note">Modifica</button>
+          <button type="button" class="btn btn-ghost btn-sm danger" id="delete-note">Elimina</button>` : ''}
       </div>
-    </div>
-    <div class="viewer-layout">
       <div class="viewer" id="viewer"></div>
-      <aside class="card side-card">
-        <div class="note-meta">
-          <div><span>Autore</span><strong>${esc(note.author_name || 'utente eliminato')}</strong></div>
-          <div><span>Formato</span><strong>${type.label} · ${formatBytes(note.size)}</strong></div>
-          <div><span>Caricato</span><strong>${formatDate(note.created_at)}</strong></div>
-          ${note.fromDrive ? '<div><span>Origine</span><strong>☁️ Google Drive</strong></div>' : ''}
-        </div>
-        <div class="note-actions">
-          <button class="btn btn-primary" id="fullscreen">⤢ Schermo intero</button>
-          <a class="btn" href="/api/notes/${note.id}/file/${encodeURIComponent(note.original_name)}?download=1" data-download>⬇️ Scarica</a>
-        </div>
-        ${state.site.aiEnabled ? `
-        <details class="ai-help">
-          <summary><img src="/icons/ai-64.png" alt="" aria-hidden="true"><span>Aiuto con l'IA</span><span class="chev" aria-hidden="true">›</span></summary>
-          <div class="ai-help-list">
-            <button type="button" id="gen-map"><span class="ico">🗺️</span><span><strong>Crea mappa per l'interrogazione</strong><small>Mappa concettuale modificabile e scaricabile</small></span></button>
-            <button type="button" id="ai-explain"><span class="ico">🤖</span><span><strong>Spiegami questo appunto</strong><small>I concetti principali, in modo semplice</small></span></button>
-            <button type="button" id="ai-ask"><span class="ico">💬</span><span><strong>Ho un dubbio</strong><small>Chiedi all'assistente</small></span></button>
-            <button type="button" id="gen-quiz"><span class="ico">✨</span><span><strong>Genera un quiz</strong><small>Mettiti alla prova su questo appunto</small></span></button>
-          </div>
-        </details>` : ''}
-        <div class="note-maps" id="note-maps" hidden></div>
-        ${note.canManage ? `<div class="note-manage">
-          <button type="button" class="link-btn" id="edit-note">✏️ Modifica</button>
-          <button type="button" class="link-btn danger" id="delete-note">🗑️ Elimina</button>
-        </div>` : ''}
-      </aside>
-    </div>`;
+    </section>
+    ${ai ? `<section class="note-pane" id="pane-chat" role="tabpanel" aria-labelledby="tab-chat" hidden></section>
+    <section class="note-pane" id="pane-studio" role="tabpanel" aria-labelledby="tab-studio" hidden></section>` : ''}`;
+
+  // ---------- Schede ----------
+  let stopStudio = null;
+  const showTab = (k, { save = true } = {}) => {
+    tab = k;
+    app.querySelectorAll('.seg-btn').forEach((b, n) => {
+      const on = b.dataset.tab === k;
+      b.setAttribute('aria-selected', String(on));
+      b.tabIndex = on ? 0 : -1;
+      if (on) app.querySelector('.seg').style.setProperty('--seg-i', n);
+    });
+    app.querySelectorAll('.note-pane').forEach((p) => { p.hidden = p.id !== `pane-${k}`; });
+    if (k === 'chat') dockAi(app.querySelector('#pane-chat'));
+    else undockAi();
+    if (k === 'studio' && !stopStudio) {
+      const box = document.createElement('div');
+      app.querySelector('#pane-studio').replaceChildren(box);
+      stopStudio = renderStudio(box, note);
+    }
+    // la scheda scelta resta nell'indirizzo (anche per le notifiche), senza ricaricare la pagina
+    if (save) history.replaceState(null, '', `#/appunto/${note.id}${k === 'file' ? '' : `?tab=${k}`}`);
+  };
+  app.querySelector('.seg')?.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-tab]');
+    if (b) showTab(b.dataset.tab);
+  });
+  app.querySelector('.seg')?.addEventListener('keydown', (e) => {
+    if (!['ArrowRight', 'ArrowLeft'].includes(e.key)) return;
+    const keys = tabs.map(([k]) => k);
+    const next = keys[(keys.indexOf(tab) + (e.key === 'ArrowRight' ? 1 : keys.length - 1)) % keys.length];
+    showTab(next);
+    app.querySelector(`#tab-${next}`).focus();
+  });
+  window.addEventListener('route-change', () => { stopStudio?.(); undockAi(); }, { once: true });
 
   const viewer = app.querySelector('#viewer');
   renderViewer(viewer, note);
-  app.querySelector('.viewer-layout').addEventListener('click', (e) => {
+  app.querySelector('#pane-file').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-download]');
     if (!btn) return;
     e.preventDefault();
@@ -372,25 +399,6 @@ export async function renderNote(app, { params: [id] }) {
     document.addEventListener('keydown', onKey);
   });
 
-  app.querySelector('#ai-explain')?.addEventListener('click', () => openAi('Spiegami in modo semplice e ordinato i concetti principali di questo appunto, poi fammi un breve riassunto finale.'));
-  app.querySelector('#ai-ask')?.addEventListener('click', () => openAi());
-  app.querySelector('#gen-quiz')?.addEventListener('click', () => openQuizGenerator({ noteId: note.id, noteTitle: note.title }));
-  app.querySelector('#gen-map')?.addEventListener('click', () => openMapGenerator({ noteId: note.id, noteTitle: note.title }));
-
-  // la tendina "Aiuto con l'IA" resta aperta o chiusa come l'ha lasciata lo studente
-  const help = app.querySelector('.ai-help');
-  if (help) {
-    try { help.open = localStorage.getItem('ai-help-open') === '1'; } catch { /* modalità privata */ }
-    help.addEventListener('toggle', () => { try { localStorage.setItem('ai-help-open', help.open ? '1' : '0'); } catch { /* */ } });
-  }
-
-  // mappe già create per questo appunto
-  api(`/maps?noteId=${note.id}`).then(({ maps }) => {
-    const box = app.querySelector('#note-maps');
-    if (!box || !maps.length) return;
-    box.innerHTML = `<div class="note-maps-title">🗺️ Le tue mappe</div>${maps.map((m) => `<a href="#/mappa/${m.id}">${esc(m.title)}<span>›</span></a>`).join('')}`;
-    box.hidden = false;
-  }).catch(() => {});
   app.querySelector('#edit-note')?.addEventListener('click', () => {
     openModal('Modifica appunto', `
       <form>
@@ -400,7 +408,7 @@ export async function renderNote(app, { params: [id] }) {
       </form>`, async (fd) => {
       await api(`/notes/${note.id}`, { method: 'PATCH', body: Object.fromEntries(fd) });
       toast('Appunto aggiornato');
-      renderNote(app, { params: [id] });
+      renderNote(app, { params: [id], query: new URLSearchParams() });
     });
   });
   app.querySelector('#delete-note')?.addEventListener('click', async () => {
@@ -413,4 +421,5 @@ export async function renderNote(app, { params: [id] }) {
       toastError(err);
     }
   });
+  if (tabs.length) showTab(tab, { save: false });
 }

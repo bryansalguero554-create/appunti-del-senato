@@ -14,6 +14,8 @@ Design minimalista in stile Apple, con tema chiaro/scuro automatico e animazioni
 | **Materie** | Il sito parte con Storia, Filosofia, Scienze umane, Fisica, Italiano, Spagnolo, Inglese, Matematica, Diritto e Storia dell'arte (create una sola volta al primo avvio; il proprietario può aggiungerne, rinominarle o eliminarle). Card 3D che si inclinano seguendo il mouse. |
 | **Argomenti** | Le cartelle (es. *Modulo 1*) si "aprono" in 3D al passaggio del mouse e mostrano autori, formati e ultimi file. |
 | **Appunti** | Ogni utente carica i propri appunti (fino a 20 file insieme). Anteprime della prima pagina dei PDF e delle immagini, filtri per autore e formato. |
+| **Pagina dell'appunto** | Intestazione pulita e tre schede in alto: **Appunto** (il file), **Chat** (l'AI dentro la pagina) e **Studio**. |
+| **✨ Studio** | Come in NotebookLM: da ogni appunto l'AI prepara **Audio** a due voci, **Riassunto**, **Mappa mentale**, **Presentazione**, **Flashcard**, **Quiz**, **Infografica** e **Interrogazione** (domande orali con risposta modello). Si lavora in sottofondo: quando il contenuto è pronto arriva una notifica. |
 | **Visualizzatore** | PDF, HTML (isolato in sandbox), Word, Excel/ODS, Markdown, testo/codice, CSV, immagini, audio e video direttamente nel browser; gli altri formati si scaricano. |
 | **Google Drive** | È il cloud principale del sito: materie e argomenti sono le cartelle del tuo Drive, sempre sincronizzate nei due sensi, e anche il database viene salvato lì. |
 | **Assistente AI** | Chat che conosce la materia e l'argomento aperti e legge l'appunto che stai guardando (PDF, immagini, Word, PowerPoint, HTML, testo). Usa **Google Gemini** con chiave gratuita (in alternativa Claude). Se non è configurata, l'AI resta nascosta. |

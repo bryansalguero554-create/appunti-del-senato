@@ -223,3 +223,13 @@ test('protezione CSRF e AI non configurata', async () => {
   const r = await owner.post('/api/ai/chat', { messages: [{ role: 'user', content: 'ciao' }] });
   assert.equal(r.status, 503);
 });
+
+test('studio: strumenti validati, contenuti privati', async () => {
+  assert.equal((await new Client().get('/api/studio?noteId=1')).status, 401);
+  assert.equal((await owner.post('/api/studio', { noteId: 1, kind: 'video' })).status, 400);
+  assert.equal((await owner.post('/api/studio', { noteId: 999999, kind: 'summary' })).status, 404);
+  const list = await owner.get('/api/studio?noteId=1');
+  assert.equal(list.status, 200);
+  assert.deepEqual(list.data.items, []);
+  assert.equal((await owner.get('/api/studio/123')).status, 404);
+});

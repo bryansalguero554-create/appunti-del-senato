@@ -84,7 +84,7 @@ async function currentSubscription() {
   return reg ? reg.pushManager.getSubscription() : null;
 }
 
-async function enablePush() {
+export async function enablePush() {
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') {
     toast('Notifiche non consentite: puoi attivarle dalle impostazioni del browser.', 'error');
@@ -96,6 +96,19 @@ async function enablePush() {
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyToBytes(publicKey) });
   await api('/notifications/push', { method: 'POST', body: { subscription: sub.toJSON() } });
   toast('Notifiche attivate su questo dispositivo.');
+}
+
+/** 'on' = questo dispositivo riceve le notifiche, 'off' = si possono attivare, 'unavailable' = non possibile. */
+export async function pushStatus() {
+  if (!pushSupported() || Notification.permission === 'denied') return 'unavailable';
+  if (Notification.permission !== 'granted') return 'off';
+  try {
+    const sub = await currentSubscription();
+    if (!sub) return 'off';
+    return (await api(`/notifications/push?endpoint=${encodeURIComponent(sub.endpoint)}`)).subscribed ? 'on' : 'off';
+  } catch {
+    return 'off';
+  }
 }
 
 async function disablePush() {
