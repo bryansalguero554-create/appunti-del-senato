@@ -1008,11 +1008,7 @@ body.ai-docked .ai-fab { display: none; }
 html.slides-full, html.slides-full body { overflow: hidden; }
 html.slides-full #ai-fab { display: none !important; }
 
-/* ---------- Audio: scelta della voce ---------- */
-.audio-voice { display: inline-flex; justify-self: start; width: max-content; max-width: 100%; gap: 4px; padding: 4px; margin: 14px 0 4px; border-radius: 999px; background: var(--surface-3); }
-.audio-voice button { height: 32px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font: inherit; font-size: .88rem; font-weight: 600; cursor: pointer; transition: background .2s, color .2s; }
-.audio-voice button[aria-checked="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
-.audio-voice button:focus-visible { outline: 2px solid var(--hue); outline-offset: 2px; }
+/* ---------- Audio: preparazione della voce ---------- */
 .audio-play.loading .au-icon { width: 22px; height: 22px; border: 3px solid rgb(255 255 255 / .35); border-top-color: #fff; border-radius: 50%; transform: none; animation: au-spin .8s linear infinite; }
 @keyframes au-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .audio-play.loading .au-icon { animation-duration: 2.4s; } }
