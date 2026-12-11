@@ -335,6 +335,8 @@ a.list-item:hover::after { transform: translateX(3px); }
   background: linear-gradient(100deg, #0071e3 0%, #8e44ec 45%, #ff375f 80%, #ff9f0a 100%);
   background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent;
   animation: shine 8s linear infinite;
+  /* il colore è ritagliato sul riquadro del testo: un po' di margine evita di tagliare G, g, j */
+  padding: .04em .12em .16em; margin: -.04em -.12em -.16em;
 }
 .hero-sub { font-size: 1.3rem; color: var(--muted); max-width: 32ch; letter-spacing: -.02em; line-height: 1.35; margin-bottom: 26px; }
 .hero-title .word { display: inline-block; opacity: 0; transform: translateY(.5em) rotateX(-70deg); transform-origin: 50% 100%; animation: word-in .9s var(--ease) forwards; animation-delay: calc(var(--w) * 110ms + 80ms); }
