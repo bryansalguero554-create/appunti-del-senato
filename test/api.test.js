@@ -35,7 +35,7 @@ before(async () => {
   server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], {
     env: {
       ...process.env, PORT: String(PORT), DATA_DIR: path.join(tmp, 'data'), UPLOAD_DIR: path.join(tmp, 'up'),
-      OWNER_EMAIL: OWNER.email, OWNER_PASSWORD: OWNER.password, ANTHROPIC_API_KEY: '', ANTHROPIC_AUTH_TOKEN: '', GEMINI_API_KEY: '',
+      OWNER_EMAIL: OWNER.email, OWNER_PASSWORD: OWNER.password, TRUST_PROXY: 'true', ANTHROPIC_API_KEY: '', ANTHROPIC_AUTH_TOKEN: '', GEMINI_API_KEY: '',
     },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
@@ -232,4 +232,23 @@ test('studio: strumenti validati, contenuti privati', async () => {
   assert.equal(list.status, 200);
   assert.deepEqual(list.data.items, []);
   assert.equal((await owner.get('/api/studio/123')).status, 404);
+});
+
+test('accesso: limite per account anche da IP diversi, sessioni aperte intatte', async () => {
+  const carla = new Client();
+  const cred = { email: 'carla@test.local', password: 'CarlaPass123' };
+  assert.equal((await carla.post('/api/auth/register', { name: 'Carla', ...cred })).status, 201);
+  const login = (password, ip) => fetch(`${BASE}/api/auth/login`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': ip }, body: JSON.stringify({ email: cred.email, password }),
+  });
+  for (let i = 0; i < 10; i++) assert.equal((await login('sbagliata', `203.0.113.${i + 1}`)).status, 401);
+  // ora anche la password giusta da un IP nuovo viene fermata...
+  assert.equal((await login(cred.password, '198.51.100.7')).status, 429);
+  // ...ma chi era già dentro resta dentro
+  assert.equal((await carla.get('/api/subjects')).status, 200);
+  // un'email inesistente risponde come una sbagliata
+  const ghost = await fetch(`${BASE}/api/auth/login`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.9' }, body: JSON.stringify({ email: 'nessuno@test.local', password: 'x' }),
+  });
+  assert.equal(ghost.status, 401);
 });

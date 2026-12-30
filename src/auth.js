@@ -117,24 +117,51 @@ export function checkOrigin(req, res, next) {
   next();
 }
 
-// Limite tentativi di accesso: 10 tentativi falliti per IP ogni 15 minuti.
-const failedLogins = new Map();
-export function loginThrottled(ip) {
-  const entry = failedLogins.get(ip);
-  if (!entry) return false;
-  if (Date.now() - entry.first > 15 * 60_000) {
-    failedLogins.delete(ip);
-    return false;
-  }
-  return entry.count >= 10;
+// Limiti ai tentativi. Chiave → { count, first }: la finestra riparte dopo `windowMs`.
+function limiter(max, windowMs) {
+  const hits = new Map();
+  const live = (key) => {
+    const e = hits.get(key);
+    if (e && Date.now() - e.first > windowMs) { hits.delete(key); return null; }
+    return e || null;
+  };
+  return {
+    blocked: (key) => (live(key)?.count || 0) >= max,
+    hit: (key) => { const e = live(key); if (e) e.count += 1; else hits.set(key, { count: 1, first: Date.now() }); },
+    clear: (key) => hits.delete(key),
+    sweep: () => { for (const k of hits.keys()) live(k); },
+  };
 }
-export function recordFailedLogin(ip) {
-  const entry = failedLogins.get(ip);
-  if (!entry || Date.now() - entry.first > 15 * 60_000) failedLogins.set(ip, { count: 1, first: Date.now() });
-  else entry.count += 1;
+
+// Accesso: 10 tentativi falliti ogni 15 minuti per IP e, a parte, per account. Il limite per account
+// ferma chi prova password da tanti IP diversi (l'email del proprietario è pubblica); le sessioni
+// già aperte non vengono toccate, quindi chi è dentro resta dentro.
+const loginByIp = limiter(10, 15 * 60_000);
+const loginByEmail = limiter(10, 15 * 60_000);
+// Registrazione: al massimo 5 nuovi account all'ora dallo stesso IP.
+const registerByIp = limiter(5, 60 * 60_000);
+setInterval(() => { loginByIp.sweep(); loginByEmail.sweep(); registerByIp.sweep(); }, 10 * 60_000).unref();
+
+export function loginThrottled(ip, email = '') {
+  return loginByIp.blocked(ip) || (email && loginByEmail.blocked(email));
 }
-export function clearFailedLogins(ip) {
-  failedLogins.delete(ip);
+export function recordFailedLogin(ip, email = '') {
+  loginByIp.hit(ip);
+  if (email) loginByEmail.hit(email);
+}
+export function clearFailedLogins(ip, email = '') {
+  loginByIp.clear(ip);
+  if (email) loginByEmail.clear(email);
+}
+export const registerThrottled = (ip) => registerByIp.blocked(ip);
+export const recordRegistration = (ip) => registerByIp.hit(ip);
+
+// Hash di riferimento: per un'email inesistente si fa comunque un confronto bcrypt, così il tempo di
+// risposta non rivela quali email hanno un account.
+const DUMMY_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), 12);
+export async function checkPassword(password, hash) {
+  if (!hash) { await bcrypt.compare(password, DUMMY_HASH); return false; }
+  return bcrypt.compare(password, hash);
 }
 
 /** Crea (o promuove) l'account del proprietario all'avvio. */
