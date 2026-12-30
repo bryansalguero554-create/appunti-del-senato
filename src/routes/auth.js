@@ -3,7 +3,7 @@ import { db, getSetting } from '../db.js';
 import { config } from '../config.js';
 import {
   hashPassword, verifyPassword, createSession, destroySession, requireAuth, clientIp,
-  loginThrottled, recordFailedLogin, clearFailedLogins,
+  loginThrottled, recordFailedLogin, clearFailedLogins, checkPassword, registerThrottled, recordRegistration,
 } from '../auth.js';
 import { dropSession } from '../presence.js';
 
@@ -40,6 +40,9 @@ router.post('/register', async (req, res) => {
   if (getSetting('registration_open') !== 'true') {
     return res.status(403).json({ error: 'Le registrazioni sono momentaneamente chiuse.' });
   }
+  if (registerThrottled(clientIp(req))) {
+    return res.status(429).json({ error: 'Troppe registrazioni da questa rete. Riprova più tardi.' });
+  }
   const email = String(req.body?.email || '').trim().toLowerCase();
   const name = String(req.body?.name || '').trim().slice(0, 60);
   const password = String(req.body?.password || '');
@@ -56,6 +59,7 @@ router.post('/register', async (req, res) => {
   const { lastInsertRowid } = db.prepare('INSERT INTO users (email, name, password_hash) VALUES (?, ?, ?)')
     .run(email, name, hash);
   db.prepare("UPDATE users SET last_login_at = datetime('now') WHERE id = ?").run(lastInsertRowid);
+  recordRegistration(clientIp(req));
   createSession(res, req, Number(lastInsertRowid));
   const greeting = touchVisit(Number(lastInsertRowid));
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(lastInsertRowid);
@@ -64,18 +68,18 @@ router.post('/register', async (req, res) => {
 
 router.post('/login', async (req, res) => {
   const ip = clientIp(req);
-  if (loginThrottled(ip)) {
+  const email = String(req.body?.email || '').trim().toLowerCase().slice(0, 254);
+  const password = String(req.body?.password || '').slice(0, 200);
+  if (loginThrottled(ip, email)) {
     return res.status(429).json({ error: 'Troppi tentativi. Riprova tra qualche minuto.' });
   }
-  const email = String(req.body?.email || '').trim().toLowerCase();
-  const password = String(req.body?.password || '');
   const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
-  if (!user || !(await verifyPassword(password, user.password_hash))) {
-    recordFailedLogin(ip);
+  if (!(await checkPassword(password, user?.password_hash))) {
+    recordFailedLogin(ip, email);
     return res.status(401).json({ error: 'Email o password errati.' });
   }
   if (user.banned) return res.status(403).json({ error: 'Questo account è stato sospeso.' });
-  clearFailedLogins(ip);
+  clearFailedLogins(ip, email);
   db.prepare("UPDATE users SET last_login_at = datetime('now') WHERE id = ?").run(user.id);
   createSession(res, req, user.id);
   res.json({ user: { ...publicUser(user), greeting: touchVisit(user.id) } });

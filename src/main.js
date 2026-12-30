@@ -34,6 +34,9 @@ app.use((req, res, next) => {
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'same-origin');
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Permissions-Policy', 'camera=(), geolocation=(), payment=()');
+  // In produzione (HTTPS) il browser ricorda di usare sempre HTTPS per questo sito.
+  if (config.secureCookies) res.setHeader('Strict-Transport-Security', 'max-age=15552000');
   next();
 });
 
